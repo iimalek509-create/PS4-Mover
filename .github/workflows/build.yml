@@ -6,21 +6,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install build tools
+      - name: Check Docker & pull OpenOrbis image
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential clang lld curl unzip
-      - name: Check OpenOrbis SDK
-        run: |
-          export OO_PS4_TOOLCHAIN="${OO_PS4_TOOLCHAIN:-/opt/openorbis/ps4sdk}"
-          echo "OO_PS4_TOOLCHAIN=$OO_PS4_TOOLCHAIN"
-          ls -la "$OO_PS4_TOOLCHAIN/bin" 2>/dev/null || echo "OpenOrbis SDK not preinstalled on runner"
-          make PS4SDK="$OO_PS4_TOOLCHAIN" || true
-      - name: Package available outputs
+          docker --version
+          docker pull ghcr.io/openorbis/ps4-toolchain:latest || true
+      - name: Build inside OpenOrbis container
         run: |
           mkdir -p dist
+          if docker image inspect ghcr.io/openorbis/ps4-toolchain:latest >/dev/null 2>&1; then
+            docker run --rm -v "$PWD":/work -w /work ghcr.io/openorbis/ps4-toolchain:latest \
+              bash -c 'make PS4SDK="${OO_PS4_TOOLCHAIN:-/opt/openorbis/ps4sdk}" || true'
+          else
+            echo "OpenOrbis Docker image unavailable"
+          fi
           cp -f main.cpp Makefile dist/ 2>/dev/null || true
-          find . -maxdepth 2 \( -name "*.elf" -o -name "*.o" -o -name "*.bin" -o -name "*.pkg" \) -exec cp -f {} dist/ \; 2>/dev/null || true
+          find . -maxdepth 3 \( -name "*.elf" -o -name "*.o" -o -name "*.bin" -o -name "*.pkg" \) -exec cp -f {} dist/ \; 2>/dev/null || true
           ls -la dist
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
