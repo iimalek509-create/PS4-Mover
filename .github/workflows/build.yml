@@ -6,14 +6,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build ELF
+      - name: Install build tools
         run: |
-          make || true
-          ls -la
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang lld curl unzip
+      - name: Check OpenOrbis SDK
+        run: |
+          export OO_PS4_TOOLCHAIN="${OO_PS4_TOOLCHAIN:-/opt/openorbis/ps4sdk}"
+          echo "OO_PS4_TOOLCHAIN=$OO_PS4_TOOLCHAIN"
+          ls -la "$OO_PS4_TOOLCHAIN/bin" 2>/dev/null || echo "OpenOrbis SDK not preinstalled on runner"
+          make PS4SDK="$OO_PS4_TOOLCHAIN" || true
+      - name: Package available outputs
+        run: |
+          mkdir -p dist
+          cp -f main.cpp Makefile dist/ 2>/dev/null || true
+          find . -maxdepth 2 \( -name "*.elf" -o -name "*.o" -o -name "*.bin" -o -name "*.pkg" \) -exec cp -f {} dist/ \; 2>/dev/null || true
+          ls -la dist
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: ps4-mover-build
-          path: |
-            *.elf
-            *.o
+          path: dist/
